@@ -1,0 +1,47 @@
+# .github/workflows/feature_pipeline.yml
+# ──────────────────────────────────────
+# Runs the feature pipeline every hour:
+#   Fetches fresh AQI + weather data → pushes to Hopsworks Feature Store
+
+name: Feature Pipeline (Hourly)
+
+on:
+  schedule:
+    - cron: "0 * * * *"   # Every hour at :00
+  workflow_dispatch:        # Manual trigger from GitHub UI
+
+jobs:
+  feature-pipeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run Feature Pipeline
+        env:
+          AQICN_API_KEY:        ${{ secrets.AQICN_API_KEY }}
+          OPENWEATHER_API_KEY:  ${{ secrets.OPENWEATHER_API_KEY }}
+          HOPSWORKS_API_KEY:    ${{ secrets.HOPSWORKS_API_KEY }}
+          HOPSWORKS_PROJECT:    ${{ secrets.HOPSWORKS_PROJECT }}
+          CITY_NAME:            ${{ vars.CITY_NAME || 'Karachi' }}
+          CITY_LAT:             ${{ vars.CITY_LAT  || '24.8607' }}
+          CITY_LON:             ${{ vars.CITY_LON  || '67.0011' }}
+        run: |
+          python src/feature_pipeline/run_pipeline.py
+
+      - name: Notify on failure
+        if: failure()
+        run: echo "::error::Feature pipeline failed — check API keys and Hopsworks status"
